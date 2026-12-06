@@ -1,17 +1,23 @@
 const mongoose = require('mongoose');
+const connectDB = require('../config/db');
 
 /**
- * Returns a fast 503 response if MongoDB Atlas is not connected yet,
- * instead of letting Mongoose buffer queries until timeout.
+ * Ensures MongoDB Atlas is connected before running database queries.
+ * Awaits connection on serverless cold starts and returns a fast 503 if unavailable.
  */
-const requireDbConnection = (req, res, next) => {
+const requireDbConnection = async (req, res, next) => {
+  if (mongoose.connection.readyState !== 1) {
+    await connectDB();
+  }
+
   if (mongoose.connection.readyState !== 1) {
     return res.status(503).json({
       success: false,
       message:
-        'Database is not connected. Please configure a valid MONGODB_URI in backend/.env and restart the server.',
+        'Database is not connected. Please configure a valid MONGODB_URI in environment variables.',
     });
   }
+
   return next();
 };
 

@@ -1,11 +1,17 @@
 const mongoose = require('mongoose');
 
+let connectionPromise = null;
+
 /**
  * Connects to MongoDB Atlas using the MONGODB_URI environment variable.
- * Keeps the server running if connection fails during initial setup so
- * /api/health and error responses clearly inform the developer.
+ * Reuses an in-flight/active connection so serverless cold starts and
+ * concurrent requests share the same Mongoose connection pool.
  */
 const connectDB = async () => {
+  if (mongoose.connection.readyState === 1) {
+    return true;
+  }
+
   const mongoUri = process.env.MONGODB_URI;
 
   if (!mongoUri || mongoUri.includes('<username>') || mongoUri.includes('<password>')) {
@@ -16,16 +22,23 @@ const connectDB = async () => {
     return false;
   }
 
-  try {
-    const conn = await mongoose.connect(mongoUri, {
-      serverSelectionTimeoutMS: 8000,
-    });
-    console.log(`[Database] MongoDB Atlas connected: ${conn.connection.host}`);
-    return true;
-  } catch (error) {
-    console.error(`[Database] Connection error: ${error.message}`);
-    return false;
+  if (!connectionPromise) {
+    connectionPromise = mongoose
+      .connect(mongoUri, {
+        serverSelectionTimeoutMS: 8000,
+      })
+      .then((conn) => {
+        console.log(`[Database] MongoDB Atlas connected: ${conn.connection.host}`);
+        return true;
+      })
+      .catch((error) => {
+        console.error(`[Database] Connection error: ${error.message}`);
+        connectionPromise = null;
+        return false;
+      });
   }
+
+  return connectionPromise;
 };
 
 module.exports = connectDB;

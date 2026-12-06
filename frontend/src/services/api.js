@@ -1,6 +1,12 @@
 import axios from 'axios';
 
-const API_BASE_URL = import.meta.env.VITE_API_URL || '/api';
+const normalizeApiBaseUrl = (rawUrl) => {
+  if (!rawUrl || !rawUrl.trim()) return '/api';
+  const trimmed = rawUrl.trim().replace(/\/+$/, '');
+  return trimmed.endsWith('/api') ? trimmed : `${trimmed}/api`;
+};
+
+const API_BASE_URL = normalizeApiBaseUrl(import.meta.env.VITE_API_URL);
 
 const apiClient = axios.create({
   baseURL: API_BASE_URL,
@@ -15,10 +21,10 @@ export const extractErrorMessage = (error, fallback = 'Something went wrong. Ple
     return error.response.data.message;
   }
   if (error?.code === 'ECONNABORTED') {
-    return 'Request timed out. Please verify the backend server is running.';
+    return 'Request timed out. Please verify the backend server is reachable.';
   }
   if (error?.message === 'Network Error') {
-    return 'Cannot reach the backend API. Make sure the Express server is running on port 5000.';
+    return `Cannot reach the backend API (${API_BASE_URL}). Verify the backend server is running and CORS is enabled.`;
   }
   return error?.message || fallback;
 };

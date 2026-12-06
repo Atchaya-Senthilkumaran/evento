@@ -11,31 +11,43 @@ dotenv.config();
 const app = express();
 const PORT = process.env.PORT || 5000;
 
-// CORS configuration so the React frontend can communicate with the API
-const allowedOrigins = (process.env.CLIENT_URL || 'http://localhost:5173')
+const normalizeOrigin = (url) => url.trim().replace(/\/+$/, '');
+
+// CORS configuration so both local and hosted React frontends can reach the API
+const defaultOrigins = ['http://localhost:5173', 'https://evento-seven-rose.vercel.app'];
+const envOrigins = (process.env.CLIENT_URL || '')
   .split(',')
-  .map((origin) => origin.trim())
+  .map(normalizeOrigin)
   .filter(Boolean);
+const allowedOrigins = Array.from(new Set([...defaultOrigins, ...envOrigins]));
 
 const isLocalDevOrigin = (origin) =>
   /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/i.test(origin);
 
-app.use(
-  cors({
-    origin: (origin, callback) => {
-      // Allow requests with no origin (e.g., curl, Postman) or configured origins,
-      // and allow any localhost/loopback port in development.
-      if (
-        !origin ||
-        allowedOrigins.includes(origin) ||
-        (process.env.NODE_ENV !== 'production' && isLocalDevOrigin(origin))
-      ) {
-        return callback(null, true);
-      }
-      return callback(new Error(`Origin ${origin} is not allowed by CORS`));
-    },
-  })
-);
+const isVercelPreviewOrigin = (origin) =>
+  /^https:\/\/evento(-[a-z0-9-]+)*\.vercel\.app$/i.test(origin);
+
+const corsOptions = {
+  origin: (origin, callback) => {
+    if (!origin) {
+      return callback(null, true);
+    }
+    const cleanOrigin = normalizeOrigin(origin);
+    if (
+      allowedOrigins.includes(cleanOrigin) ||
+      isVercelPreviewOrigin(cleanOrigin) ||
+      (process.env.NODE_ENV !== 'production' && isLocalDevOrigin(cleanOrigin))
+    ) {
+      return callback(null, true);
+    }
+    return callback(null, false);
+  },
+  methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
+  allowedHeaders: ['Content-Type', 'Authorization'],
+};
+
+app.use(cors(corsOptions));
+app.options('*', cors(corsOptions));
 
 // Parse incoming JSON request bodies
 app.use(express.json({ limit: '1mb' }));
@@ -49,8 +61,12 @@ app.get('/', (req, res) => {
   });
 });
 
-// Health check endpoint (also reports MongoDB connection state)
-app.get('/api/health', (req, res) => {
+// Health check endpoint (ensures DB connection on serverless cold starts)
+app.get('/api/health', async (req, res) => {
+  if (mongoose.connection.readyState !== 1) {
+    await connectDB();
+  }
+
   const dbStates = {
     0: 'disconnected',
     1: 'connected',
@@ -81,4 +97,8 @@ const startServer = async () => {
   });
 };
 
-startServer();
+if (!process.env.VERCEL && require.main === module) {
+  startServer();
+}
+
+module.exports = app;
