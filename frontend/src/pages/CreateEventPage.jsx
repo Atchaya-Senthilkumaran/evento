@@ -37,7 +37,7 @@ function CreateEventPage({ onNotify }) {
         </Link>
         <h1 className="h3 fw-bold mb-1">Create New Event</h1>
         <p className="text-secondary mb-0">
-          Fill in the details below to schedule and publish a new eventtt.
+          Fill in the details below to schedule and publish a new eventt.
         </p>
       </div>
 
