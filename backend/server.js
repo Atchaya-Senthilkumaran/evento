@@ -14,13 +14,22 @@ const PORT = process.env.PORT || 5000;
 // CORS configuration so the React frontend can communicate with the API
 const allowedOrigins = (process.env.CLIENT_URL || 'http://localhost:5173')
   .split(',')
-  .map((origin) => origin.trim());
+  .map((origin) => origin.trim())
+  .filter(Boolean);
+
+const isLocalDevOrigin = (origin) =>
+  /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/i.test(origin);
 
 app.use(
   cors({
     origin: (origin, callback) => {
-      // Allow requests with no origin (e.g., curl, Postman, server-to-server)
-      if (!origin || allowedOrigins.includes(origin)) {
+      // Allow requests with no origin (e.g., curl, Postman) or configured origins,
+      // and allow any localhost/loopback port in development.
+      if (
+        !origin ||
+        allowedOrigins.includes(origin) ||
+        (process.env.NODE_ENV !== 'production' && isLocalDevOrigin(origin))
+      ) {
         return callback(null, true);
       }
       return callback(new Error(`Origin ${origin} is not allowed by CORS`));
@@ -30,6 +39,15 @@ app.use(
 
 // Parse incoming JSON request bodies
 app.use(express.json({ limit: '1mb' }));
+
+// Root endpoint for quick browser verification
+app.get('/', (req, res) => {
+  res.status(200).json({
+    success: true,
+    message: 'Evento REST API is running',
+    health: '/api/health',
+  });
+});
 
 // Health check endpoint (also reports MongoDB connection state)
 app.get('/api/health', (req, res) => {
